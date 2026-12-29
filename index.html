@@ -210,6 +210,10 @@
         </div>
 
         <div class="topbar-right">
+          <span class="sync-pill connecting" id="sync-status-pill" title="ស្ថានភាពភ្ជាប់ Firebase Cloud">
+            <span class="sync-dot"></span>
+            <span class="sync-text hide-xs">កំពុងភ្ជាប់...</span>
+          </span>
           <span class="role-pill" id="topbar-role-pill">Admin</span>
           <button type="button" class="icon-btn" id="topbar-theme-btn" title="ប្តូរពន្លឺ/ងងឹត" aria-label="ប្តូររូបរាង">
             <span data-icon="moon"></span>
@@ -281,6 +285,10 @@
   <input type="file" id="hidden-json-import" accept=".json,application/json" class="hidden" />
 
   <script src="data.js"></script>
+  <!-- Firebase Compat SDK v10 (works on both file:// and HTTPS hosting) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="firebase-sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@
   const SESSION_KEY = 'tqc_system_session_v1';
 
   /* ---------- Application State ---------- */
+  let isApplyingRemote = false;
   let db = loadDB();
   let session = loadSession();
   let state = {
@@ -116,11 +117,110 @@
     return seed;
   }
 
-  function saveDB(target = db) {
+  function saveDB(target = db, opts = {}) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(target));
     } catch (e) {
       showToast('ទំហំផ្ទុកក្នុង Browser ពេញ! សូមបម្រុងទុក JSON ឬកាត់បន្ថយរូបភាព។', 'error');
+    }
+    if (!isApplyingRemote && window.TQCFirebase) {
+      window.TQCFirebase.schedulePush(target, Boolean(opts.immediate));
+    }
+  }
+
+  function applyMigrations(parsed) {
+    const seed = D.createSeedData();
+    let migrated = false;
+    parsed.settings = Object.assign({}, seed.settings, parsed.settings || {});
+    parsed.settings.margins = Object.assign({}, seed.settings.margins, parsed.settings.margins || {});
+    if (parsed.settings.orgLine1 === 'ក្រសួងការងារ និងបណ្តុះបណ្តាលវិជ្ជាជីវៈ') {
+      parsed.settings.orgLine1 = seed.settings.orgLine1;
+      migrated = true;
+    }
+    if (parsed.settings.orgLine2 === 'មជ្ឈមណ្ឌលបណ្តុះបណ្តាលវិជ្ជាជីវៈ និងអប់រំ') {
+      parsed.settings.orgLine2 = seed.settings.orgLine2;
+      migrated = true;
+    }
+    if (parsed.settings.orgRef === 'លេខ៖ ......... / ២៦ វិ.ត') {
+      parsed.settings.orgRef = seed.settings.orgRef;
+      migrated = true;
+    }
+    if (parsed.settings.sigCenter === 'ប្រធានដេប៉ាតឺម៉ង់') {
+      parsed.settings.sigCenter = seed.settings.sigCenter;
+      migrated = true;
+    }
+    if (parsed.settings.sigRight === 'បានឃើញ និងឯកភាព\nនាយកមជ្ឈមណ្ឌល') {
+      parsed.settings.sigRight = seed.settings.sigRight;
+      migrated = true;
+    }
+    if (!parsed.settings.headerStyleMigrated) {
+      parsed.settings.headerStyle = 'moeys_exam';
+      parsed.settings.headerStyleMigrated = true;
+      migrated = true;
+    }
+    if (!parsed.settings.gradeLevelsMigrated) {
+      const levelMap = {
+        'ថ្នាក់ទី១២ / មូលដ្ឋាន': 'ថ្នាក់ទី១២',
+        'គ្រប់កម្រិត': 'ថ្នាក់ទី១១',
+        'ថ្នាក់ទី១២ / បច្ចេកទេស': 'ថ្នាក់ទី១២',
+        'កម្រិតមធ្យម': 'ថ្នាក់ទី១០',
+        'ជំនាញ VET': 'ថ្នាក់ទី១០',
+        'ឆ្នាំទី១ - វេនព្រឹក': 'ថ្នាក់ទី១០',
+        'ថ្នាក់ទី១២ «ក»': 'ថ្នាក់ទី១២',
+        'កម្រិតមធ្យម (Pre-Intermediate)': 'ថ្នាក់ទី១០',
+        'ជំនាញបច្ចេកទេសអគ្គិសនី': 'ថ្នាក់ទី១១'
+      };
+      (parsed.subjects || []).forEach((s) => {
+        if (s.level && levelMap[s.level]) { s.level = levelMap[s.level]; migrated = true; }
+      });
+      (parsed.papers || []).forEach((p) => {
+        if (p.gradeLevel && levelMap[p.gradeLevel]) { p.gradeLevel = levelMap[p.gradeLevel]; migrated = true; }
+      });
+      parsed.settings.gradeLevelsMigrated = true;
+      migrated = true;
+    }
+    if (!Array.isArray(parsed.users) || !parsed.users.length) {
+      parsed.users = seed.users;
+      migrated = true;
+    }
+    if (!Array.isArray(parsed.logs)) parsed.logs = [];
+    if (!Array.isArray(parsed.questionBank)) parsed.questionBank = [];
+    (parsed.papers || []).forEach((p) => {
+      if (!p.createdBy) { p.createdBy = 'admin'; migrated = true; }
+      if (p.session === 'ប្រឡងបញ្ចប់វគ្គ') { p.session = 'ប្រឡងចុងឆ្នាំសិក្សា'; migrated = true; }
+      if ((p.status === 'ready' || p.status === 'archived') && !p.approvedBy) {
+        p.approvedBy = 'admin';
+        p.approvedAt = p.approvedAt || p.updatedAt || new Date().toISOString();
+        migrated = true;
+      }
+    });
+    (parsed.questionBank || []).forEach((q) => {
+      if (!q.createdBy) { q.createdBy = 'admin'; migrated = true; }
+    });
+    return migrated;
+  }
+
+  function updateSyncPill(st, info = {}) {
+    const pill = document.getElementById('sync-status-pill');
+    const txt = pill ? pill.querySelector('.sync-text') : null;
+    const labels = {
+      connecting: 'កំពុងភ្ជាប់ Cloud...',
+      syncing: 'កំពុងធ្វើសមកាលកម្ម...',
+      connected: 'បានភ្ជាប់ Cloud',
+      offline: 'Offline (ក្នុងម៉ាស៊ីន)',
+      permission_denied: 'សូមបើក Firebase Rules',
+      error: 'មានបញ្ហាភ្ជាប់ Cloud'
+    };
+    if (pill) {
+      pill.className = `sync-pill ${st}`;
+      pill.title = info.lastError || (info.lastSyncedAt ? `ធ្វើសមកាលកម្មចុងក្រោយ៖ ${new Date(info.lastSyncedAt).toLocaleString('km-KH')}` : labels[st] || st);
+    }
+    if (txt) txt.textContent = labels[st] || st;
+
+    const cardStatus = document.getElementById('fb-sync-status-label');
+    if (cardStatus) {
+      cardStatus.textContent = labels[st] || st;
+      cardStatus.className = `badge ${st === 'connected' ? 'badge-success' : st === 'syncing' || st === 'connecting' ? 'badge-warning' : 'badge-danger'}`;
     }
   }
 
@@ -3348,6 +3448,29 @@
 
     if (state.settingsTab === 'backup') {
       body.innerHTML = `
+        <div class="card mb-3">
+          <div class="card-header">
+            <h3>ធ្វើសមកាលកម្មទិន្នន័យគ្រប់ឧបករណ៍ (Firebase Cloud Sync)</h3>
+            <span id="fb-sync-status-label" class="badge badge-muted">កំពុងពិនិត្យ...</span>
+          </div>
+          <div class="card-body">
+            <div class="text-secondary mb-2" style="font-size:0.86rem">
+              Database URL: <code style="word-break:break-all">${D.escapeHtml(window.TQCFirebase ? window.TQCFirebase.config.databaseURL : '-')}</code>
+            </div>
+            <div class="flex gap-2 flex-wrap mb-2">
+              <button type="button" class="btn btn-primary btn-sm" id="fb-push-btn">
+                <span data-icon="upload"></span><span>ផ្ទុកទិន្នន័យឡើង Cloud ឥឡូវ</span>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" id="fb-pull-btn">
+                <span data-icon="download"></span><span>ទាញទិន្នន័យពី Cloud ឥឡូវ</span>
+              </button>
+            </div>
+            <div id="fb-rules-tip" class="alert alert-warning mb-0 ${window.TQCFirebase && window.TQCFirebase.getStatus().status === 'permission_denied' ? '' : 'hidden'}" style="font-size:0.82rem">
+              <strong>Firebase Rules មិនទាន់អនុញ្ញាតឱ្យអាន/សរសេរ៖</strong> សូមចូលទៅ Firebase Console → Realtime Database → Rules ហើយកំណត់ <code>".read": true, ".write": true</code> រួចចុច <strong>Publish</strong>។
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header"><h3>បម្រុងទុក និងស្ដារទិន្នន័យ (Backup & Restore)</h3></div>
           <div class="card-body">
@@ -3376,6 +3499,29 @@
           </div>
         </div>
       `;
+
+      if (window.TQCFirebase) {
+        const fbSt = window.TQCFirebase.getStatus();
+        updateSyncPill(fbSt.status, fbSt);
+      }
+      const fbPush = body.querySelector('#fb-push-btn');
+      if (fbPush) {
+        fbPush.onclick = async () => {
+          if (!window.TQCFirebase) return;
+          const ok = await window.TQCFirebase.pushNow(db);
+          if (ok) showToast('បានផ្ទុកទិន្នន័យឡើង Firebase Cloud រួចរាល់!', 'success');
+          else showToast('មិនអាចផ្ទុកឡើង Cloud បានទេ! សូមពិនិត្យអ៊ីនធឺណិត ឬ Firebase Rules។', 'error');
+        };
+      }
+      const fbPull = body.querySelector('#fb-pull-btn');
+      if (fbPull) {
+        fbPull.onclick = async () => {
+          if (!window.TQCFirebase) return;
+          const ok = await window.TQCFirebase.pullOnce();
+          if (ok) showToast('បានទាញទិន្នន័យចុងក្រោយពី Cloud រួចរាល់!', 'success');
+          else showToast('មិនអាចទាញទិន្នន័យពី Cloud បានទេ!', 'error');
+        };
+      }
 
       body.querySelector('#bk-export').onclick = () => {
         const filename = `TQC-Backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -3644,6 +3790,74 @@
     // Initial render
     updateAuthVisibility();
     if (session) navigate('dashboard');
+
+    // Initialize Firebase Realtime Database Sync across all devices
+    if (window.TQCFirebase) {
+      window.TQCFirebase.init({
+        getLocalData: () => db,
+        onStatusChange: (st, info) => {
+          updateSyncPill(st, info);
+          const tip = document.getElementById('fb-rules-tip');
+          if (tip) tip.classList.toggle('hidden', st !== 'permission_denied');
+        },
+        onRemoteData: (rawVal, isInitial) => {
+          const normalized = window.TQCFirebase.normalizeFromCloud(rawVal, D.createSeedData);
+          applyMigrations(normalized);
+
+          // Save locally without echoing back to Firebase
+          isApplyingRemote = true;
+          db = normalized;
+          saveDB(db);
+          isApplyingRemote = false;
+
+          applyTheme(db.settings.theme || 'light');
+          const instLabel = document.getElementById('login-institution-label');
+          if (instLabel) instLabel.textContent = db.settings.orgLine2 || db.settings.orgLine1;
+
+          if (!session) return;
+
+          // If current logged-in user was deleted remotely, log them out cleanly
+          if (session.role !== 'guest' && !db.users.some((u) => u.username === session.username)) {
+            showToast('គណនីរបស់អ្នកត្រូវបានលុបដោយ Admin!', 'warning');
+            saveSession(null);
+            updateAuthVisibility();
+            return;
+          }
+
+          // Guard active builder view if paper was approved or deleted by Admin remotely
+          if (state.view === 'builder' && state.editingPaperId) {
+            const cur = getPaper(state.editingPaperId);
+            if (!cur) {
+              showToast('វិញ្ញាសានេះត្រូវបានលុបពីឧបករណ៍ផ្សេង!', 'warning');
+              navigate('papers');
+              return;
+            }
+            if (!canEditPaper(cur)) {
+              showToast(getPaperEditBlockReason(cur), 'warning');
+              navigate('papers');
+              return;
+            }
+            // Don't interrupt active typing inside builder on unrelated cloud updates
+            const ae = document.activeElement;
+            if (!isInitial && ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)) {
+              updateNavBadges();
+              return;
+            }
+          }
+
+          // Don't wipe form fields if user is actively typing inside a modal
+          const modalOpen = !document.getElementById('modal-root').classList.contains('hidden');
+          if (modalOpen) {
+            updateNavBadges();
+            return;
+          }
+
+          renderCurrentView();
+        }
+      });
+    } else {
+      updateSyncPill('offline');
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

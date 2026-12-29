@@ -512,6 +512,60 @@ html[data-theme="dark"] .topbar {
   color: var(--warning);
 }
 
+/* Live Firebase Cloud Sync Status Pill */
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+.sync-pill.connected {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: rgba(5, 150, 105, 0.25);
+}
+.sync-pill.connected .sync-dot { background: #10b981; }
+.sync-pill.connecting,
+.sync-pill.syncing {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: rgba(217, 119, 6, 0.25);
+}
+.sync-pill.connecting .sync-dot,
+.sync-pill.syncing .sync-dot {
+  background: #f59e0b;
+  animation: syncPulse 1.1s ease-in-out infinite;
+}
+.sync-pill.offline,
+.sync-pill.permission_denied,
+.sync-pill.error {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: rgba(220, 38, 38, 0.25);
+}
+.sync-pill.offline .sync-dot,
+.sync-pill.permission_denied .sync-dot,
+.sync-pill.error .sync-dot { background: #ef4444; }
+
+@keyframes syncPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
 .main-content {
   flex: 1;
   padding: 24px;
