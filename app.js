@@ -391,6 +391,16 @@
     return { totalQuestions, totalPoints };
   }
 
+  const renderMath = (str) => (window.TQCMath ? window.TQCMath.renderRichMath(str) : D.escapeHtml(str));
+
+  function detectMathTab(subjectId) {
+    const subj = getSubject(subjectId);
+    const hay = subj ? `${subj.name} ${subj.nameEn || ''} ${subj.code || ''}`.toLowerCase() : '';
+    if (hay.includes('គីមី') || hay.includes('chem')) return 'chemistry';
+    if (hay.includes('រូប') || hay.includes('phys') || hay.includes('elec') || hay.includes('អគ្គិសនី')) return 'physics';
+    return 'math';
+  }
+
   function hydrateIcons(root = document) {
     root.querySelectorAll('[data-icon]').forEach((el) => {
       const name = el.getAttribute('data-icon');
@@ -1662,13 +1672,13 @@
                             <span class="badge badge-muted">${q.points || 0} ពិន្ទុ</span>
                             ${q.topic ? `<span class="text-muted" style="font-size:0.77rem">${D.escapeHtml(q.topic)}</span>` : ''}
                           </div>
-                          <div class="q-item-text">${D.escapeHtml(q.text)}</div>
+                          <div class="q-item-text">${renderMath(q.text)}</div>
                           ${q.image ? `<img src="${q.image}" class="q-thumb" alt="រូបភាពសំណួរ" />` : ''}
                           ${q.type === 'mcq' && Array.isArray(q.options) ? `
                             <div class="q-options-preview">
                               ${q.options.map((opt, oi) => `
                                 <div class="${q.answer === oi ? 'q-option-correct' : ''}">
-                                  ${optLabels[oi] || oi + 1}. ${D.escapeHtml(opt)} ${q.answer === oi ? '✓' : ''}
+                                  ${optLabels[oi] || oi + 1}. ${renderMath(opt)} ${q.answer === oi ? '✓' : ''}
                                 </div>
                               `).join('')}
                             </div>
@@ -1676,11 +1686,11 @@
                           ${q.type === 'tf' ? `<div class="text-success" style="font-size:0.82rem;margin-top:4px">ចម្លើយ៖ ${q.answer ? 'ត្រូវ' : 'ខុស'}</div>` : ''}
                           ${q.type === 'matching' && Array.isArray(q.pairs) ? `
                             <div class="text-muted" style="font-size:0.8rem;margin-top:4px">
-                              ${q.pairs.map((pr) => `${D.escapeHtml(pr.left)} ⇄ ${D.escapeHtml(pr.right)}`).join(' • ')}
+                              ${q.pairs.map((pr) => `${renderMath(pr.left)} ⇄ ${renderMath(pr.right)}`).join(' • ')}
                             </div>
                           ` : ''}
                           ${q.answer && ['fill', 'short', 'essay', 'matching'].includes(q.type) ? `
-                            <div class="text-success" style="font-size:0.82rem;margin-top:4px">ចម្លើយ៖ ${D.escapeHtml(String(q.answer)).slice(0, 120)}${String(q.answer).length > 120 ? '...' : ''}</div>
+                            <div class="text-success" style="font-size:0.82rem;margin-top:4px">ចម្លើយ៖ ${renderMath(String(q.answer).slice(0, 180))}${String(q.answer).length > 180 ? '...' : ''}</div>
                           ` : ''}
                         </div>
                         <div class="q-item-actions">
@@ -1906,12 +1916,13 @@
         const opts = Array.isArray(q.options) && q.options.length ? q.options : ['', '', '', ''];
         return `
           <div class="form-group">
-            <label>ជម្រើសចម្លើយ (ជ្រើសរង្វង់មុខចម្លើយដែលត្រឹមត្រូវ)</label>
+            <label>ជម្រើសចម្លើយ (ជ្រើសរង្វង់មុខចម្លើយដែលត្រឹមត្រូវ • ចុច ∑ សម្រាប់រូបមន្ត)</label>
             <div id="qe-opts-list">
               ${opts.map((opt, idx) => `
                 <div class="opt-editor-row">
                   <input type="radio" name="qe-correct" value="${idx}" ${Number(q.answer) === idx ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--success)" />
                   <input type="text" class="qe-opt-input" placeholder="ជម្រើស ${D.KHMER_OPTION_LABELS[idx] || idx + 1}" value="${D.escapeHtml(opt)}" />
+                  <button type="button" class="mt-trigger-btn compact qe-opt-mt" title="បញ្ចូលរូបមន្ត MathType">∑ f(x)</button>
                   <button type="button" class="icon-btn sm text-danger qe-rm-opt" data-idx="${idx}" title="លុប"><span data-icon="x"></span></button>
                 </div>
               `).join('')}
@@ -1960,8 +1971,12 @@
           </div>
         ` : ''}
         <div class="form-group">
-          <label>ចម្លើយគំរូ / អត្រាកំណែ</label>
+          <div class="flex items-center justify-between gap-2">
+            <label class="m-0">ចម្លើយគំរូ / អត្រាកំណែ</label>
+            <button type="button" class="mt-trigger-btn" id="qe-ans-mt" title="បញ្ចូលរូបមន្ត MathType">∑ MathType</button>
+          </div>
           <textarea id="qe-answer-text" rows="2" placeholder="បញ្ចូលចម្លើយត្រឹមត្រូវសម្រាប់គ្រូ...">${D.escapeHtml(typeof q.answer === 'string' ? q.answer : '')}</textarea>
+          <div id="qe-ans-preview" class="qe-live-preview ${typeof q.answer === 'string' && q.answer.includes('$') ? '' : 'hidden'}"></div>
         </div>
       `;
     };
@@ -2001,8 +2016,12 @@
           <input type="text" id="qe-topic" value="${D.escapeHtml(q.topic || '')}" placeholder="ឧ. ពិជគណិត, វេយ្យាករណ៍, Networking..." />
         </div>
         <div class="form-group">
-          <label>ខ្លឹមសារសំណួរ *</label>
-          <textarea id="qe-text" rows="3" placeholder="សរសេរសំណួរនៅទីនេះ..." required>${D.escapeHtml(q.text || '')}</textarea>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <label class="m-0">ខ្លឹមសារសំណួរ * <span class="text-muted" style="font-weight:400;font-size:0.78rem">(គាំទ្រ MathType / រូបមន្ត)</span></label>
+            <button type="button" class="mt-trigger-btn" id="qe-text-mt" title="បើកកម្មវិធីសរសេររូបមន្ត គណិត/រូប/គីមី">∑ f(x) MathType</button>
+          </div>
+          <textarea id="qe-text" rows="3" placeholder="សរសេរសំណួរនៅទីនេះ... ឬចុច ∑ f(x) MathType ដើម្បីបញ្ចូលរូបមន្ត" required>${D.escapeHtml(q.text || '')}</textarea>
+          <div id="qe-text-preview" class="qe-live-preview ${q.text && q.text.includes('$') ? '' : 'hidden'}"></div>
         </div>
 
         <div id="qe-type-fields">${renderTypeFields(q.type)}</div>
@@ -2022,8 +2041,12 @@
         </div>
 
         <div class="form-group">
-          <label>ការពន្យល់បន្ថែម (បង្ហាញតែលើអត្រាកំណែ)</label>
+          <div class="flex items-center justify-between gap-2">
+            <label class="m-0">ការពន្យល់បន្ថែម (បង្ហាញតែលើអត្រាកំណែ)</label>
+            <button type="button" class="mt-trigger-btn" id="qe-exp-mt" title="បញ្ចូលរូបមន្ត MathType">∑ MathType</button>
+          </div>
           <input type="text" id="qe-explain" value="${D.escapeHtml(q.explanation || '')}" placeholder="ស្រេចចិត្ត" />
+          <div id="qe-exp-preview" class="qe-live-preview ${q.explanation && q.explanation.includes('$') ? '' : 'hidden'}"></div>
         </div>
 
         ${allowSaveToBank ? `
@@ -2039,8 +2062,42 @@
       `,
       onOpen: (dialog) => {
         const typeFields = dialog.querySelector('#qe-type-fields');
+        const currentSubjId = () => (showSubjectSelect ? dialog.querySelector('#qe-subject')?.value : q.subjectId) || subjectId;
+        const bindPreview = (inpEl, prevEl) => {
+          if (!inpEl || !prevEl) return;
+          const sync = () => {
+            const val = inpEl.value;
+            if (val && val.includes('$')) {
+              prevEl.classList.remove('hidden');
+              prevEl.innerHTML = renderMath(val);
+            } else {
+              prevEl.classList.add('hidden');
+              prevEl.innerHTML = '';
+            }
+          };
+          sync();
+          inpEl.addEventListener('input', sync);
+        };
+
+        // Main question & explanation MathType triggers + live previews
+        bindPreview(dialog.querySelector('#qe-text'), dialog.querySelector('#qe-text-preview'));
+        bindPreview(dialog.querySelector('#qe-explain'), dialog.querySelector('#qe-exp-preview'));
+        const qMt = dialog.querySelector('#qe-text-mt');
+        if (qMt) qMt.onclick = () => window.TQCMath && window.TQCMath.openEditor({ targetInput: dialog.querySelector('#qe-text'), initialTab: detectMathTab(currentSubjId()) });
+        const eMt = dialog.querySelector('#qe-exp-mt');
+        if (eMt) eMt.onclick = () => window.TQCMath && window.TQCMath.openEditor({ targetInput: dialog.querySelector('#qe-explain'), initialTab: detectMathTab(currentSubjId()) });
+
         const bindDynamic = () => {
           hydrateIcons(typeFields);
+          bindPreview(typeFields.querySelector('#qe-answer-text'), typeFields.querySelector('#qe-ans-preview'));
+          const ansMt = typeFields.querySelector('#qe-ans-mt');
+          if (ansMt) ansMt.onclick = () => window.TQCMath && window.TQCMath.openEditor({ targetInput: typeFields.querySelector('#qe-answer-text'), initialTab: detectMathTab(currentSubjId()) });
+          typeFields.querySelectorAll('.qe-opt-mt').forEach((btn) => {
+            btn.onclick = () => {
+              const inp = btn.closest('.opt-editor-row')?.querySelector('.qe-opt-input');
+              if (inp && window.TQCMath) window.TQCMath.openEditor({ targetInput: inp, initialTab: detectMathTab(currentSubjId()) });
+            };
+          });
           const addOpt = typeFields.querySelector('#qe-add-opt');
           if (addOpt) {
             addOpt.onclick = () => {
@@ -2051,10 +2108,15 @@
               row.innerHTML = `
                 <input type="radio" name="qe-correct" value="${idx}" style="width:18px;height:18px;accent-color:var(--success)" />
                 <input type="text" class="qe-opt-input" placeholder="ជម្រើស ${D.KHMER_OPTION_LABELS[idx] || idx + 1}" />
+                <button type="button" class="mt-trigger-btn compact qe-opt-mt" title="បញ្ចូលរូបមន្ត MathType">∑ f(x)</button>
                 <button type="button" class="icon-btn sm text-danger qe-rm-opt"><span data-icon="x"></span></button>
               `;
               list.appendChild(row);
               hydrateIcons(row);
+              row.querySelector('.qe-opt-mt').onclick = () => {
+                const inp = row.querySelector('.qe-opt-input');
+                if (inp && window.TQCMath) window.TQCMath.openEditor({ targetInput: inp, initialTab: detectMathTab(currentSubjId()) });
+              };
               row.querySelector('.qe-rm-opt').onclick = () => row.remove();
             };
           }
@@ -2296,7 +2358,7 @@
                   return `
                     <tr>
                       <td>
-                        <div style="white-space:pre-wrap;font-weight:500">${D.escapeHtml(q.text)}</div>
+                        <div style="white-space:pre-wrap;font-weight:500">${renderMath(q.text)}</div>
                         ${q.topic ? `<div class="text-muted" style="font-size:0.78rem">ប្រធានបទ៖ ${D.escapeHtml(q.topic)}</div>` : ''}
                       </td>
                       <td><span style="color:${s ? s.color : ''};font-weight:600">${D.escapeHtml(s ? s.name : '-')}</span></td>
@@ -3029,7 +3091,7 @@
                       const isCorrect = mode === 'key' && Number(q.answer) === oi;
                       return `<div class="exam-opt ${isCorrect ? 'exam-opt-correct' : ''}">
                         <span>${optLabels[oi] || oi + 1}.</span>
-                        <span>${D.escapeHtml(opt)}${isCorrect ? ' ✓' : ''}</span>
+                        <span>${renderMath(opt)}${isCorrect ? ' ✓' : ''}</span>
                       </div>`;
                     }).join('')}
                   </div>`;
@@ -3043,29 +3105,29 @@
                   extra += `<table class="exam-matching-table">
                     <thead><tr><th style="width:45%;text-align:center;vertical-align:middle">A</th><th style="width:45%;text-align:center;vertical-align:middle">B</th><th style="width:10%;text-align:center;vertical-align:middle">ចម្លើយ</th></tr></thead>
                     <tbody>
-                      ${q.pairs.map((pr) => `<tr><td style="text-align:left;vertical-align:middle">${D.escapeHtml(pr.left)}</td><td style="text-align:left;vertical-align:middle">${D.escapeHtml(pr.right)}</td><td style="text-align:center;vertical-align:middle"></td></tr>`).join('')}
+                      ${q.pairs.map((pr) => `<tr><td style="text-align:left;vertical-align:middle">${renderMath(pr.left)}</td><td style="text-align:left;vertical-align:middle">${renderMath(pr.right)}</td><td style="text-align:center;vertical-align:middle"></td></tr>`).join('')}
                     </tbody>
                   </table>`;
                   if (mode === 'key' && q.answer) {
-                    extra += `<div class="exam-answer-box">ចម្លើយ៖ ${D.escapeHtml(q.answer)}</div>`;
+                    extra += `<div class="exam-answer-box">ចម្លើយ៖ ${renderMath(q.answer)}</div>`;
                   }
                 } else {
                   if (mode === 'exam' && Number(q.lines) > 0) {
                     extra += `<div class="exam-lines">${Array(Number(q.lines)).fill('<div class="exam-line"></div>').join('')}</div>`;
                   }
                   if (mode === 'key' && q.answer) {
-                    extra += `<div class="exam-answer-box"><strong>ចម្លើយគំរូ៖</strong>\n${D.escapeHtml(q.answer)}</div>`;
+                    extra += `<div class="exam-answer-box"><strong>ចម្លើយគំរូ៖</strong>\n${renderMath(q.answer)}</div>`;
                   }
                 }
                 if (mode === 'key' && q.explanation) {
-                  extra += `<div class="exam-answer-box" style="border-left-color:#2563eb;background:#eff6ff;color:#1e3a8a"><strong>ពន្យល់៖</strong> ${D.escapeHtml(q.explanation)}</div>`;
+                  extra += `<div class="exam-answer-box" style="border-left-color:#2563eb;background:#eff6ff;color:#1e3a8a"><strong>ពន្យល់៖</strong> ${renderMath(q.explanation)}</div>`;
                 }
                 return `
                   <div class="exam-question">
                     <div class="exam-q-head">
                       <span class="exam-q-num">${fmtN(qCounter)}.</span>
                       <span class="exam-q-pts">(${fmtN(q.points || 0)} ពិន្ទុ)</span>
-                      <span class="exam-q-text">${D.escapeHtml(q.text)}</span>
+                      <span class="exam-q-text">${renderMath(q.text)}</span>
                     </div>
                     ${q.image ? `<img src="${q.image}" class="exam-q-image" alt="" />` : ''}
                     ${extra}

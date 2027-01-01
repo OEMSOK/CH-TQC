@@ -688,6 +688,21 @@
   color: #4b5563;
 }
 
+/* Math / Physics / Chemistry equations (KaTeX) inside exam papers */
+.exam-doc .katex {
+  font-size: 1.04em;
+  color: inherit;
+}
+.exam-doc .tqc-math-display {
+  display: block;
+  text-align: center;
+  margin: 5px 0;
+  overflow: visible !important;
+}
+.exam-doc .katex-display {
+  margin: 4px 0 !important;
+}
+
 /* ==========================================================================
    @MEDIA PRINT RULES
    ========================================================================== */
