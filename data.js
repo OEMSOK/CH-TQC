@@ -609,7 +609,7 @@
       orgLine1: 'ក្រសួងអប់រំ យុវជន និងកីឡា',
       orgLine2: 'វិទ្យាល័យ ប៊ុនរ៉ានី ហ៊ុនសែន ចន្ទ្រា',
       orgRef: 'លេខ៖............../ ២៦ វិ.ចទ្រ',
-      headerStyle: 'moeys_exam', // 'moeys_exam' | 'admin_official'
+      headerStyle: 'moeys_exam', // 'moeys_exam' | 'moeys_boxed' | 'admin_official'
       examCenter: '',
       showDayInSession: true,
       headerStyleMigrated: true,
@@ -690,6 +690,9 @@
           .exam-motto-line1, .exam-motto-line2, .exam-org-line1, .exam-org-line2, .exam-main-title { font-family: "Khmer OS Muol Light", "Moul", serif; }
           .exam-title-block { text-align: center; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 6px 0; margin: 10px 0; }
           .candidate-box td, .exam-matching-table td, .exam-matching-table th, .as-table td, .as-table th { border: 1px solid #333; padding: 5px 8px; }
+          .exam-matching-table td { text-align: left; vertical-align: middle; }
+          .exam-matching-table th { background: #f3f4f6; text-align: center; vertical-align: middle; }
+          .exam-matching-table td:last-child { text-align: center; vertical-align: middle; }
           .exam-section-header { border-bottom: 1px solid #555; font-weight: bold; margin: 12px 0 8px; }
           .exam-question { margin-bottom: 10px; }
           .exam-line { border-bottom: 1px dotted #666; height: 22px; }
@@ -697,6 +700,12 @@
           .exam-end-mark { text-align: center; font-weight: bold; margin: 16px 0; }
           .exam-signatures { width: 100%; margin-top: 18px; }
           .exam-org-logo { max-width: 56px; max-height: 56px; }
+          .mbx-frame { border: 2px solid #000; padding: 6px 10px; margin-bottom: 6px; }
+          .mbx-ministry, .mbx-moul-label { font-family: "Khmer OS Muol Light", "Moul", serif; }
+          .mbx-secret-box { border: 1px solid #000; padding: 3px 7px; }
+          .mbx-score-oval { border: 1px solid #000; border-radius: 50%; text-align: center; padding: 6px 10px; }
+          .mbx-cut-line { border-bottom: 1px solid #000; margin: 6px 0; }
+          .mbx-footnote { text-align: center; font-size: 9pt; margin-top: 5px; }
         </style>
       </head>
       <body><div class="WordSection1">${innerHtml}</div></body>

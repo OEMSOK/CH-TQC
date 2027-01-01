@@ -5,7 +5,7 @@
 
 :root {
   --font-ui: "Kantumruy Pro", "Battambang", "Khmer OS Battambang", "Khmer OS Siemreap", "Leelawadee UI", system-ui, sans-serif;
-  --font-moul: "Moul", "Khmer OS Muol Light", "Khmer OS Muol", serif;
+  --font-moul: "Khmer OS Muol Light", "Khmer OS Muol", "Moul", serif;
 
   /* Colors - Light Mode */
   --bg: #f1f5f9;

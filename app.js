@@ -105,6 +105,7 @@
           (parsed.questionBank || []).forEach((q) => {
             if (!q.createdBy) { q.createdBy = 'admin'; migrated = true; }
           });
+          if (migrateMatchingPhrase(parsed)) migrated = true;
           if (migrated) saveDB(parsed);
           return parsed;
         }
@@ -126,6 +127,29 @@
     if (!isApplyingRemote && window.TQCFirebase) {
       window.TQCFirebase.schedulePush(target, Boolean(opts.immediate));
     }
+  }
+
+  function migrateMatchingPhrase(parsed) {
+    let changed = false;
+    const fix = (val) => {
+      if (typeof val !== 'string') return val;
+      const next = val.replace(/(ក[\s\u200b]*)ជា[\u200b]*មួយ([\s\u200b]*ខ)/g, '$1និង$2');
+      if (next !== val) changed = true;
+      return next;
+    };
+    (parsed.papers || []).forEach((p) => {
+      p.instructions = fix(p.instructions);
+      (p.sections || []).forEach((sec) => {
+        sec.title = fix(sec.title);
+        (sec.questions || []).forEach((q) => {
+          q.text = fix(q.text);
+        });
+      });
+    });
+    (parsed.questionBank || []).forEach((q) => {
+      q.text = fix(q.text);
+    });
+    return changed;
   }
 
   function applyMigrations(parsed) {
@@ -197,6 +221,7 @@
     (parsed.questionBank || []).forEach((q) => {
       if (!q.createdBy) { q.createdBy = 'admin'; migrated = true; }
     });
+    if (migrateMatchingPhrase(parsed)) migrated = true;
     return migrated;
   }
 
@@ -2680,18 +2705,17 @@
 
     const buildMoeysSessionLine = () => {
       let dayPart = `<span class="moeys-dot-inline"></span>`;
+      let monthStr = paper.month ? D.escapeHtml(paper.month) : '';
       let yearStr = '';
       if (paper.examDate) {
         const parts = paper.examDate.split('-').map(Number);
         if (parts.length === 3 && !parts.some(isNaN)) {
-          const [y, , d] = parts;
+          const [y, m, d] = parts;
           yearStr = fmtN(y);
-          if (s.showDayInSession !== false) {
-            dayPart = `<span class="moeys-value-moul" style="margin:0 4px">${fmtN(d)}</span>`;
-          }
+          if (!monthStr) monthStr = D.escapeHtml(D.KHMER_MONTHS[m - 1] || '');
+          dayPart = `<span class="moeys-value-moul" style="margin:0 4px">${fmtN(d)}</span>`;
         }
       }
-      const monthStr = paper.month ? D.escapeHtml(paper.month) : '';
       return `${dayPart} <span class="moeys-value-moul">${monthStr}${yearStr ? ' ' + yearStr : ''}</span>`;
     };
 
@@ -2752,7 +2776,130 @@
       ${mode === 'key' ? `<div style="text-align:center;margin:4px 0"><div class="answer-key-stamp">★ អត្រាកំណែ (សម្រាប់គ្រូបង្រៀន) ★</div></div>` : ''}
       ${mode === 'sheet' ? `<div style="text-align:center;margin:4px 0"><div class="answer-key-stamp" style="border-color:#1e3a8a;color:#1e3a8a">ក្រដាសចម្លើយបេក្ខជន (ANSWER SHEET)</div></div>` : ''}
       <div class="moeys-sub-heading">ប្រធាន៖</div>
-    ` : `
+    ` : headerStyle === 'moeys_boxed' ? (() => {
+      const sessRaw = (paper.session || '').trim();
+      const monthRaw = (paper.month || '').trim();
+      const sessFull = (monthRaw && sessRaw.includes('ប្រចាំខែ') && !sessRaw.includes(monthRaw)) ? `${sessRaw}${monthRaw}` : sessRaw;
+      const examLabel = sessFull.replace(/^ប្រឡង\s*/, '');
+      const subjName = subj ? subj.name : (paper.title || '');
+      const gradeNum = (paper.gradeLevel || '').replace(/^ថ្នាក់ទី\s*/, '').trim();
+      let sessionText = '';
+      if (paper.examDate) {
+        const parts = paper.examDate.split('-').map(Number);
+        if (parts.length === 3 && !parts.some(isNaN)) {
+          const [y, m, d] = parts;
+          const mName = monthRaw || D.KHMER_MONTHS[m - 1] || '';
+          sessionText = `${fmtN(d)} ${mName ? mName + ' ' : ''}${fmtN(y)}`.trim();
+        }
+      } else if (monthRaw) {
+        sessionText = monthRaw;
+      }
+      const centerText = (s.examCenter || '').trim();
+      const scissorsSvg = `<svg class="mbx-cut-icon" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="4.5" r="2.6"/><circle cx="4.5" cy="13.5" r="2.6"/><line x1="6.7" y1="6.1" x2="21.5" y2="14.5"/><line x1="6.7" y1="11.9" x2="21.5" y2="3.5"/></svg>`;
+      return `
+      <div class="mbx-header">
+        <div class="mbx-frame">
+          <div class="mbx-ministry">${D.escapeHtml(s.orgLine1 || 'ក្រសួងអប់រំ យុវជន និងកីឡា')}</div>
+          <div class="mbx-row">
+            <div class="mbx-field" style="flex:1.25">
+              <span class="mbx-label">ប្រឡង</span>
+              <span class="mbx-dots ${examLabel ? '' : 'empty'}">${D.escapeHtml(examLabel)}</span>
+            </div>
+            <div class="mbx-field" style="flex:0.95">
+              <span class="mbx-label">មុខវិជ្ជា:</span>
+              <span class="mbx-dots ${subjName ? '' : 'empty'}">${D.escapeHtml(subjName)}</span>
+            </div>
+            <div class="mbx-field" style="flex:0.55">
+              <span class="mbx-label">ថ្នាក់ទី</span>
+              <span class="mbx-dots ${gradeNum ? '' : 'empty'}" style="text-align:center">${D.escapeHtml(gradeNum)}</span>
+            </div>
+            <div class="mbx-field" style="flex:0 0 138px">
+              <span class="mbx-moul-label">បន្ទប់លេខ:</span>
+              <span class="mbx-dots empty"></span>
+            </div>
+          </div>
+
+          <div class="mbx-row">
+            <div class="mbx-field" style="flex:1">
+              <span class="mbx-label">សម័យប្រឡង:</span>
+              <span class="mbx-line ${sessionText ? '' : 'empty'}" style="max-width:210px">${D.escapeHtml(sessionText)}</span>
+            </div>
+            <div class="mbx-field" style="flex:0 0 138px">
+              <span class="mbx-moul-label">តុលេខ:</span>
+              <span class="mbx-dots empty"></span>
+            </div>
+          </div>
+
+          <div class="mbx-row" style="margin-top:4px">
+            <span class="mbx-label mbx-invig-head">អនុរក្ស</span>
+            <div class="mbx-field" style="flex:1.35">
+              <span class="mbx-label">គោត្តនាម នាម:</span>
+              <span class="mbx-line empty"></span>
+            </div>
+            <div class="mbx-field" style="flex:0.95">
+              <span class="mbx-label">មណ្ឌលប្រឡង:</span>
+              <span class="mbx-line ${centerText ? '' : 'empty'}">${D.escapeHtml(centerText)}</span>
+            </div>
+          </div>
+
+          <div class="mbx-lower-grid">
+            <div class="mbx-lower-left">
+              <div class="mbx-row" style="margin-bottom:0">
+                <div class="mbx-field mbx-invig-field">
+                  <span class="mbx-label">${fmtN(1)}.</span>
+                  <span class="mbx-dots empty"></span>
+                </div>
+                <div class="mbx-field" style="flex:1">
+                  <span class="mbx-label">ថ្ងៃ ខែ ឆ្នាំកំណើត:</span>
+                  <span class="mbx-line empty"></span>
+                </div>
+              </div>
+              <div class="mbx-row" style="margin-bottom:0">
+                <div class="mbx-field mbx-invig-field">
+                  <span class="mbx-label">${fmtN(2)}.</span>
+                  <span class="mbx-dots empty"></span>
+                </div>
+                <div class="mbx-field" style="flex:1">
+                  <span class="mbx-label">ហត្ថលេខាបេក្ខជន:</span>
+                  <span class="mbx-line empty"></span>
+                </div>
+              </div>
+            </div>
+            <div class="mbx-secret-box">
+              <span>អក្សរសម្ងាត់:</span>
+            </div>
+          </div>
+
+          <div class="mbx-footnote">*បេក្ខជនមិនត្រូវធ្វើសញ្ញាសំគាល់អ្វីមួយនៅលើសន្លឹកប្រឡងឡើយ។ សន្លឹកប្រឡងណាមានធ្វើសញ្ញាសំគាល់ នឹងត្រូវបានពិន្ទុសូន្យ។</div>
+        </div>
+
+        <div class="mbx-cut-line">
+          ${scissorsSvg}
+          <div class="mbx-cut-rule"></div>
+        </div>
+
+        <div class="mbx-stub">
+          <div class="mbx-score-oval">/${fmtN(stats.totalPoints)}</div>
+          <div class="mbx-stub-meta">
+            <div class="mbx-field">
+              <span class="mbx-label">វិញ្ញាសា:</span>
+              <span class="mbx-dots ${subjName ? '' : 'empty'}" style="flex:0 1 auto;min-width:75px;padding:0 6px 1px">${D.escapeHtml(subjName)}</span>
+            </div>
+            <div class="mbx-label">
+              រយៈពេល<span class="mbx-inline-val">${fmtN(paper.duration || 60)}</span>នាទី, ពិន្ទុសរុប<span class="mbx-inline-val">${fmtN(stats.totalPoints)}</span>
+            </div>
+          </div>
+          <div class="mbx-secret-box stub">
+            <span>អក្សរសម្ងាត់:</span>
+          </div>
+        </div>
+      </div>
+
+      ${mode === 'key' ? `<div style="text-align:center;margin:4px 0"><div class="answer-key-stamp">★ អត្រាកំណែ (សម្រាប់គ្រូបង្រៀន) ★</div></div>` : ''}
+      ${mode === 'sheet' ? `<div style="text-align:center;margin:4px 0"><div class="answer-key-stamp" style="border-color:#1e3a8a;color:#1e3a8a">ក្រដាសចម្លើយបេក្ខជន (ANSWER SHEET)</div></div>` : ''}
+      <div class="moeys-sub-heading">ប្រធាន៖</div>
+    `;
+    })() : `
       ${s.showMotto !== false ? `
         <div class="exam-motto-top">
           <div class="exam-motto-line1">ព្រះរាជាណាចក្រកម្ពុជា</div>
@@ -2779,7 +2926,7 @@
       <div class="exam-title-block">
         <h1 class="exam-main-title">${D.escapeHtml(paper.title)}</h1>
         <div class="exam-session-line">
-          ${D.escapeHtml(paper.session || '')}${paper.month ? ` • ខែ${D.escapeHtml(paper.month)}` : ''}${paper.academicYear ? ` • ឆ្នាំសិក្សា ${fmtN(paper.academicYear)}` : ''}
+          ${D.escapeHtml(paper.session || '')}${paper.month ? ` • ${D.escapeHtml(paper.month)}` : ''}${paper.academicYear ? ` • ឆ្នាំសិក្សា ${fmtN(paper.academicYear)}` : ''}
         </div>
         <div class="exam-meta-strip">
           <span><strong>មុខវិជ្ជា៖</strong> ${D.escapeHtml(subj ? subj.name : '-')}</span>
@@ -2894,9 +3041,9 @@
                   }
                 } else if (q.type === 'matching' && Array.isArray(q.pairs)) {
                   extra += `<table class="exam-matching-table">
-                    <thead><tr><th style="width:45%">ជួរ A</th><th style="width:45%">ជួរ B</th><th style="width:10%">ចម្លើយ</th></tr></thead>
+                    <thead><tr><th style="width:45%;text-align:center;vertical-align:middle">A</th><th style="width:45%;text-align:center;vertical-align:middle">B</th><th style="width:10%;text-align:center;vertical-align:middle">ចម្លើយ</th></tr></thead>
                     <tbody>
-                      ${q.pairs.map((pr) => `<tr><td>${D.escapeHtml(pr.left)}</td><td>${D.escapeHtml(pr.right)}</td><td></td></tr>`).join('')}
+                      ${q.pairs.map((pr) => `<tr><td style="text-align:left;vertical-align:middle">${D.escapeHtml(pr.left)}</td><td style="text-align:left;vertical-align:middle">${D.escapeHtml(pr.right)}</td><td style="text-align:center;vertical-align:middle"></td></tr>`).join('')}
                     </tbody>
                   </table>`;
                   if (mode === 'key' && q.answer) {
@@ -3006,6 +3153,7 @@
               <label>ទម្រង់ក្បាលសន្លឹកវិញ្ញាសា</label>
               <select id="pr-header-style">
                 <option value="moeys_exam" ${(db.settings.headerStyle || 'moeys_exam') === 'moeys_exam' ? 'selected' : ''}>គំរូប្រឡងឆមាស/បាក់ឌុប (២ ជួរឈរ)</option>
+                <option value="moeys_boxed" ${db.settings.headerStyle === 'moeys_boxed' ? 'selected' : ''}>គំរូប្រអប់អក្សរសម្ងាត់ (មានខ្សែកាត់កន្ត្រៃ)</option>
                 <option value="admin_official" ${db.settings.headerStyle === 'admin_official' ? 'selected' : ''}>គំរូលិខិតរដ្ឋបាលផ្លូវការ</option>
               </select>
             </div>
@@ -3230,6 +3378,7 @@
                 <label>ទម្រង់ក្បាលសន្លឹកវិញ្ញាសា</label>
                 <select id="st-header-style">
                   <option value="moeys_exam" ${(s.headerStyle || 'moeys_exam') === 'moeys_exam' ? 'selected' : ''}>គំរូប្រឡងឆមាស/បាក់ឌុប (២ ជួរឈរ)</option>
+                  <option value="moeys_boxed" ${s.headerStyle === 'moeys_boxed' ? 'selected' : ''}>គំរូប្រអប់អក្សរសម្ងាត់ (មានខ្សែកាត់កន្ត្រៃ)</option>
                   <option value="admin_official" ${s.headerStyle === 'admin_official' ? 'selected' : ''}>គំរូលិខិតរដ្ឋបាលផ្លូវការ</option>
                 </select>
               </div>
